@@ -113,7 +113,7 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
           {instructionParagraphs.length > 0 ? (
             <div className="space-y-4">
               {instructionParagraphs.map((para, i) => (
-                <p key={i} className="text-stone-700 dark:text-stone-300 leading-relaxed">
+                <p key={i} className="text-stone-700 dark:text-stone-300 leading-relaxed whitespace-pre-line">
                   {para}
                 </p>
               ))}
