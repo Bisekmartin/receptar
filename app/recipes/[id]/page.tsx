@@ -12,6 +12,10 @@ const CATEGORY_LABELS: Record<string, string> = {
   peceni: 'Pečení',
 }
 
+function servingsLabel(n: number) {
+  return n < 5 ? 'porce' : 'porcí'
+}
+
 export default async function RecipePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: idStr } = await params
   const id = parseInt(idStr)
@@ -46,14 +50,43 @@ export default async function RecipePage({ params }: { params: Promise<{ id: str
             <span className="text-2xl mt-1" title="Oblíbený recept">★</span>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="inline-block text-xs px-2.5 py-1 rounded-full bg-cream-200 dark:bg-stone-700 text-stone-600 dark:text-stone-300 font-medium">
             {CATEGORY_LABELS[recipe.category] ?? recipe.category}
           </span>
+          {recipe.servings && (
+            <span className="text-xs text-stone-500 dark:text-stone-400 font-medium">
+              {recipe.servings} {servingsLabel(recipe.servings)}
+            </span>
+          )}
           {recipe.favorite && (
             <span className="text-xs text-gold font-medium">Oblíbený recept</span>
           )}
         </div>
+        {recipe.tags.length > 0 && (
+          <ul className="flex flex-wrap gap-2 mt-3" aria-label="Štítky">
+            {recipe.tags.map((tag) => (
+              <li
+                key={tag}
+                className="text-xs px-2.5 py-1 rounded-full border border-cream-300 dark:border-stone-600 text-stone-500 dark:text-stone-400"
+              >
+                #{tag}
+              </li>
+            ))}
+          </ul>
+        )}
+        {admin && recipe.source && (
+          <p className="no-print mt-3 text-xs text-stone-400 dark:text-stone-500 break-all">
+            Zdroj:{' '}
+            {/^https?:\/\//.test(recipe.source) ? (
+              <a href={recipe.source} target="_blank" rel="noopener noreferrer" className="underline hover:text-gold">
+                {recipe.source}
+              </a>
+            ) : (
+              recipe.source
+            )}
+          </p>
+        )}
       </div>
 
       <div className="space-y-8 print-content">

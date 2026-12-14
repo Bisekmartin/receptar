@@ -18,6 +18,12 @@ First-time setup: `npm install && npm run db:push && npm run dev`
 - `DATABASE_URL` — PostgreSQL connection string (Railway in production)
 - `ADMIN_PASSWORD` — the single admin password for login
 - `SESSION_SECRET` — iron-session encryption key, min. 32 characters
+- `MCP_TOKEN` — bearer token for the MCP endpoint, min. 32 characters (unset → MCP rejects everything)
+
+### Deploy (Railway)
+- Pushing to `main` on GitHub deploys the `receptar` service (custom domain receptar.bisek.cz); Postgres is a separate Railway service reachable only on the private network
+- `railway.json` runs `prisma db push --skip-generate` as the **pre-deploy command**, so schema changes apply automatically before the new version starts. Without `--accept-data-loss` it refuses destructive changes and the deploy fails — handle those manually
+- `prisma` CLI is a runtime dependency (needed by the pre-deploy command)
 
 ### Versioning
 - `.githooks/post-commit` runs `npm version minor` after every commit (skips commits whose message is a bare version like `0.9.0`), so every feature commit is followed by a version commit + tag
@@ -26,11 +32,14 @@ First-time setup: `npm install && npm run db:push && npm run dev`
 
 ## Architecture
 
-**Stack:** Next.js 15 App Router + React 19 + Prisma 5 + PostgreSQL + Tailwind CSS 3, deployed on Railway
+**Stack:** Next.js 15 App Router + React 19 + Prisma 5 + PostgreSQL + Tailwind CSS 3 + zod 4, deployed on Railway
 
 ### Data layer
-- Single model: `Recipe` (id, title, ingredients, instructions, category, favorite, timestamps)
+- Single model: `Recipe` (id, title, ingredients, instructions, category, favorite, servings, tags, source, timestamps)
 - `category` is a plain string: `"vareni"` or `"peceni"` (not a DB enum)
+- **Field visibility:** `servings` and `tags` (`String[]`, lowercased, deduped) are public; `source` is **admin-only** — strip it with `toPublic()` before returning recipes to non-admins (API GET handlers do this; recipe page renders it only when `admin`)
+- `lib/recipes.ts` is the single place for recipe reads/writes + zod schemas (`recipeInputSchema` for create/PUT, `recipePatchSchema` strict partial for PATCH/MCP). API routes, pages and the MCP server all go through it
+- `lib/recipe-form.ts` holds client-safe helpers (`parseTagList`, `toFormData`, `RecipeFormData`; no Prisma import) — client components must not import `lib/recipes.ts`
 - Prisma client singleton in `lib/db.ts` (global cache prevents hot-reload connection leaks)
 - `scripts/export-recipes.mjs` — one-off migration helper: reads the legacy local SQLite `prisma/dev.db` and prints SQL `INSERT`s for PostgreSQL
 
@@ -48,13 +57,22 @@ First-time setup: `npm install && npm run db:push && npm run dev`
 - `POST /api/import/url` — fetches URL, parses schema.org JSON-LD first, falls back to HTML heuristics
 - `POST /api/import/file` — accepts multipart form with `file` field; routes to PDF or image handler by MIME type
 - `POST /api/auth/login`, `POST /api/auth/logout`
+- `GET/POST/DELETE /api/mcp` — MCP server (see below)
+
+### MCP server (`app/api/mcp/route.ts`)
+- `mcp-handler` 2.x + `@modelcontextprotocol/server` 2.x, Streamable HTTP; tool `inputSchema` takes a full zod object
+- Used as a Claude custom connector (claude.ai → Customize → Connectors) with static header `Authorization: Bearer <MCP_TOKEN>`; token = admin rights, so the MCP sees `source`
+- `withMcpAuth` + `verifyToken` (sha256 + `timingSafeEqual`); rate limits in `lib/rate-limit.ts` (in-memory, single instance): 120 req/min per IP, lockout after 10 bad tokens / 15 min
+- Tools: `search_recipes`, `get_recipe`, `list_tags` (readOnlyHint), `create_recipe`, `update_recipe`, `set_favorite`, `delete_recipe` (destructiveHint, by ID only), `import_recipe_from_url` (returns data, does not save)
+- Server `instructions` tell Claude to search the receptář before suggesting recipes
 
 ### Import pipeline (`lib/import/`)
-- `url.ts` → `importFromUrl()`: tries `<script type="application/ld+json">` with schema.org Recipe first; heuristic CSS selectors as fallback
+- `url.ts` → `importFromUrl()`: tries `<script type="application/ld+json">` with schema.org Recipe first; heuristic CSS selectors as fallback; fills `servings` from `recipeYield` and `source` = the URL
+- `safe-fetch.ts` → `safeFetchText()`: SSRF guard for all outbound fetches of user/AI-supplied URLs (http(s) only, ports 80/443, rejects private/loopback/link-local IPs on every redirect hop, 5 MB cap)
 - `pdf.ts` → `importFromPdf()`: uses `pdf-parse`; `parseRecipeText()` splits text by keyword headers (surovin/postup)
 - `image.ts` → `importFromImage()`: uses `tesseract.js` with `ces+eng` languages (`ces.traineddata` / `eng.traineddata` in repo root); result passed to `parseRecipeText()`
 - `tesseract.js` and `pdf-parse` are in `serverExternalPackages` (`next.config.js`)
-- All importers return `{ title, ingredients, instructions }` — the UI always shows an editable form before saving
+- All importers return `{ title, ingredients, instructions }` (+ optional `servings`, `source`) — the UI always shows an editable form before saving (`toFormData()` in `RecipeForm`)
 
 ### Pages
 - `/` — server component, fetches all recipes, passes to `RecipeList` client component (handles search/filter in-memory)

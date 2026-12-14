@@ -3,6 +3,7 @@
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import RecipeForm from '@/components/RecipeForm'
+import { toFormData } from '@/lib/recipe-form'
 import Link from 'next/link'
 
 type Step = 'choose' | 'form'
@@ -12,6 +13,8 @@ interface ImportedData {
   title: string
   ingredients: string
   instructions: string
+  servings?: number | null
+  source?: string | null
 }
 
 export default function ImportPage() {
@@ -78,7 +81,7 @@ export default function ImportPage() {
         )}
 
         <div className="card p-6 sm:p-8">
-          <RecipeForm initial={imported} />
+          <RecipeForm initial={toFormData(imported)} />
         </div>
       </div>
     )

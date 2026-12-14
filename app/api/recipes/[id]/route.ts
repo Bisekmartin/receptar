@@ -1,5 +1,13 @@
-import { prisma } from '@/lib/db'
 import { isAdmin } from '@/lib/auth'
+import {
+  deleteRecipe,
+  getRecipe,
+  recipeInputSchema,
+  recipePatchSchema,
+  toPublic,
+  updateRecipe,
+  validationMessage,
+} from '@/lib/recipes'
 import { NextRequest, NextResponse } from 'next/server'
 
 type Params = { params: Promise<{ id: string }> }
@@ -10,61 +18,60 @@ async function parseId(params: Promise<{ id: string }>) {
   return isNaN(n) ? null : n
 }
 
+const unauthorized = () => NextResponse.json({ error: 'Neautorizováno' }, { status: 401 })
+const invalidId = () => NextResponse.json({ error: 'Neplatné ID' }, { status: 400 })
+const notFound = () => NextResponse.json({ error: 'Nenalezeno' }, { status: 404 })
+
 export async function GET(_req: NextRequest, { params }: Params) {
   const id = await parseId(params)
-  if (!id) return NextResponse.json({ error: 'Neplatné ID' }, { status: 400 })
+  if (!id) return invalidId()
 
-  const recipe = await prisma.recipe.findUnique({ where: { id } })
-  if (!recipe) return NextResponse.json({ error: 'Nenalezeno' }, { status: 404 })
-  return NextResponse.json(recipe)
+  const [recipe, admin] = await Promise.all([getRecipe(id), isAdmin()])
+  if (!recipe) return notFound()
+  return NextResponse.json(admin ? recipe : toPublic(recipe))
 }
 
+// PUT = úplná náhrada receptu (formulář)
 export async function PUT(req: NextRequest, { params }: Params) {
-  if (!await isAdmin()) return NextResponse.json({ error: 'Neautorizováno' }, { status: 401 })
+  if (!await isAdmin()) return unauthorized()
 
   const id = await parseId(params)
-  if (!id) return NextResponse.json({ error: 'Neplatné ID' }, { status: 400 })
+  if (!id) return invalidId()
 
-  const body = await req.json()
-  const { title, ingredients, instructions, category, favorite } = body
-
-  if (!title?.trim()) {
-    return NextResponse.json({ error: 'Název je povinný' }, { status: 400 })
+  const parsed = recipeInputSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) {
+    return NextResponse.json({ error: validationMessage(parsed.error) }, { status: 400 })
   }
 
-  const recipe = await prisma.recipe.update({
-    where: { id },
-    data: {
-      title: title.trim(),
-      ingredients: (ingredients ?? '').trim(),
-      instructions: (instructions ?? '').trim(),
-      category: category ?? 'vareni',
-      favorite: favorite ?? false,
-    },
-  })
+  const recipe = await updateRecipe(id, parsed.data)
+  if (!recipe) return notFound()
   return NextResponse.json(recipe)
 }
 
+// PATCH = částečná úprava (např. přepnutí oblíbeného)
 export async function PATCH(req: NextRequest, { params }: Params) {
-  if (!await isAdmin()) return NextResponse.json({ error: 'Neautorizováno' }, { status: 401 })
+  if (!await isAdmin()) return unauthorized()
 
   const id = await parseId(params)
-  if (!id) return NextResponse.json({ error: 'Neplatné ID' }, { status: 400 })
+  if (!id) return invalidId()
 
-  const body = await req.json()
-  const recipe = await prisma.recipe.update({
-    where: { id },
-    data: body,
-  })
+  const parsed = recipePatchSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) {
+    return NextResponse.json({ error: validationMessage(parsed.error) }, { status: 400 })
+  }
+
+  const recipe = await updateRecipe(id, parsed.data)
+  if (!recipe) return notFound()
   return NextResponse.json(recipe)
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  if (!await isAdmin()) return NextResponse.json({ error: 'Neautorizováno' }, { status: 401 })
+  if (!await isAdmin()) return unauthorized()
 
   const id = await parseId(params)
-  if (!id) return NextResponse.json({ error: 'Neplatné ID' }, { status: 400 })
+  if (!id) return invalidId()
 
-  await prisma.recipe.delete({ where: { id } })
+  const deleted = await deleteRecipe(id)
+  if (!deleted) return notFound()
   return NextResponse.json({ ok: true })
 }
