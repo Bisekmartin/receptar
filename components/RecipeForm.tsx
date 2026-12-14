@@ -2,14 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-
-interface RecipeFormData {
-  title: string
-  ingredients: string
-  instructions: string
-  category: string
-  favorite: boolean
-}
+import { parseTagList, type RecipeFormData } from '@/lib/recipe-form'
 
 interface Props {
   initial?: Partial<RecipeFormData>
@@ -23,6 +16,9 @@ const EMPTY: RecipeFormData = {
   instructions: '',
   category: 'vareni',
   favorite: false,
+  servings: '',
+  tags: '',
+  source: '',
 }
 
 export default function RecipeForm({ initial = {}, recipeId, onCancel }: Props) {
@@ -48,12 +44,25 @@ export default function RecipeForm({ initial = {}, recipeId, onCancel }: Props) 
     try {
       const url = isEdit ? `/api/recipes/${recipeId}` : '/api/recipes'
       const method = isEdit ? 'PUT' : 'POST'
+      const servings = parseInt(form.servings, 10)
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          title: form.title,
+          ingredients: form.ingredients,
+          instructions: form.instructions,
+          category: form.category,
+          favorite: form.favorite,
+          servings: Number.isInteger(servings) ? servings : null,
+          tags: parseTagList(form.tags),
+          source: form.source.trim() || null,
+        }),
       })
-      if (!res.ok) throw new Error(await res.text())
+      if (!res.ok) {
+        const body = await res.json().catch(() => null)
+        throw new Error(body?.error ?? 'Nepodařilo se uložit recept.')
+      }
       const data = await res.json()
       router.push(`/recipes/${data.id}`)
       router.refresh()
@@ -105,6 +114,35 @@ export default function RecipeForm({ initial = {}, recipeId, onCancel }: Props) 
         </div>
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-[8rem_1fr] gap-4">
+        <div>
+          <label className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1.5">Porce</label>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={100}
+            value={form.servings}
+            onChange={(e) => set('servings', e.target.value)}
+            placeholder="4"
+            className="input-field"
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+            Štítky
+            <span className="text-stone-400 dark:text-stone-500 font-normal ml-1">(oddělené čárkou)</span>
+          </label>
+          <input
+            type="text"
+            value={form.tags}
+            onChange={(e) => set('tags', e.target.value)}
+            placeholder="italská, rychlé, vegetariánské"
+            className="input-field"
+          />
+        </div>
+      </div>
+
       <div>
         <label className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1.5">
           Suroviny
@@ -125,6 +163,20 @@ export default function RecipeForm({ initial = {}, recipeId, onCancel }: Props) 
           onChange={(e) => set('instructions', e.target.value)}
           placeholder="Popište jednotlivé kroky přípravy…"
           className="input-field min-h-[220px] resize-y"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1.5">
+          Zdroj
+          <span className="text-stone-400 dark:text-stone-500 font-normal ml-1">(URL nebo poznámka, vidíte jen vy)</span>
+        </label>
+        <input
+          type="text"
+          value={form.source}
+          onChange={(e) => set('source', e.target.value)}
+          placeholder="https://… nebo „od babičky“"
+          className="input-field"
         />
       </div>
 

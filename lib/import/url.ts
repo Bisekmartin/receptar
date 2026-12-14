@@ -1,19 +1,17 @@
 import * as cheerio from 'cheerio'
+import { safeFetchText } from './safe-fetch'
 
 export interface ImportedRecipe {
   title: string
   ingredients: string
   instructions: string
+  servings?: number | null
+  source?: string | null
 }
 
 export async function importFromUrl(url: string): Promise<ImportedRecipe> {
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RecipeCatalog/1.0)' },
-    signal: AbortSignal.timeout(10000),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const html = await res.text()
-  return parseRecipeHtml(html)
+  const html = await safeFetchText(url)
+  return { ...parseRecipeHtml(html), source: url }
 }
 
 function parseRecipeHtml(html: string): ImportedRecipe {
@@ -41,9 +39,10 @@ function tryJsonLd($: cheerio.CheerioAPI): ImportedRecipe | null {
       const title = typeof recipe.name === 'string' ? recipe.name : ''
       const ingredients = extractIngredients(recipe)
       const instructions = extractInstructions(recipe)
+      const servings = extractServings(recipe)
 
       if (title || ingredients || instructions) {
-        result = { title, ingredients, instructions }
+        result = { title, ingredients, instructions, servings }
       }
     } catch {}
   })
@@ -69,6 +68,12 @@ function extractIngredients(recipe: Record<string, unknown>): string {
   if (Array.isArray(raw)) return (raw as string[]).join('\n')
   if (typeof raw === 'string') return raw
   return ''
+}
+
+function extractServings(recipe: Record<string, unknown>): number | null {
+  const raw = Array.isArray(recipe.recipeYield) ? recipe.recipeYield[0] : recipe.recipeYield
+  const n = typeof raw === 'number' ? raw : parseInt(String(raw ?? ''), 10)
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : null
 }
 
 function extractInstructions(recipe: Record<string, unknown>): string {

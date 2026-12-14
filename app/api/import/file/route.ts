@@ -1,8 +1,11 @@
 import { importFromPdf } from '@/lib/import/pdf'
 import { importFromImage } from '@/lib/import/image'
+import { isAdmin } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function POST(req: NextRequest) {
+  if (!await isAdmin()) return NextResponse.json({ error: 'Neautorizováno' }, { status: 401 })
+
   const formData = await req.formData()
   const file = formData.get('file') as File | null
 

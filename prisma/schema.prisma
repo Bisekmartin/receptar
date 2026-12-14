@@ -12,8 +12,11 @@ model Recipe {
   title        String
   ingredients  String
   instructions String
-  category     String   // "vareni" | "peceni"
+  category     String // "vareni" | "peceni"
   favorite     Boolean  @default(false)
+  servings     Int? // počet porcí (veřejné)
+  tags         String[] @default([]) // štítky, malými písmeny (veřejné)
+  source       String? // URL nebo poznámka, odkud recept je (jen admin)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }

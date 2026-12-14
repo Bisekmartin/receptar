@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import RecipeForm from '@/components/RecipeForm'
+import { toFormData } from '@/lib/recipe-form'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -28,13 +29,7 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
       <div className="card p-6 sm:p-8">
         <RecipeForm
           recipeId={recipe.id}
-          initial={{
-            title: recipe.title,
-            ingredients: recipe.ingredients,
-            instructions: recipe.instructions,
-            category: recipe.category,
-            favorite: recipe.favorite,
-          }}
+          initial={toFormData(recipe)}
         />
       </div>
     </div>

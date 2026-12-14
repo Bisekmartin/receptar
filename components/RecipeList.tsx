@@ -9,6 +9,7 @@ interface Recipe {
   category: string
   favorite: boolean
   instructions: string
+  tags: string[]
 }
 
 export default function RecipeList({ initialRecipes, isAdmin }: { initialRecipes: Recipe[]; isAdmin: boolean }) {
@@ -23,7 +24,7 @@ export default function RecipeList({ initialRecipes, isAdmin }: { initialRecipes
       if (category !== 'vse' && r.category !== category) return false
       if (onlyFavorites && !r.favorite) return false
       if (q) {
-        const hay = `${r.title} ${r.instructions}`.toLowerCase()
+        const hay = `${r.title} ${r.instructions} ${r.tags.join(' ')}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true

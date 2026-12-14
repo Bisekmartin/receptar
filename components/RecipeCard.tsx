@@ -8,6 +8,7 @@ interface Recipe {
   title: string
   category: string
   favorite: boolean
+  tags: string[]
 }
 
 const CATEGORY_ICONS: Record<string, { icon: string; label: string }> = {
@@ -47,9 +48,16 @@ export default function RecipeCard({ recipe, isAdmin, onFavoriteToggle }: {
           >
             {CATEGORY_ICONS[recipe.category]?.icon ?? '🍽'}
           </span>
-          <h2 className="font-serif text-base text-stone-800 dark:text-stone-200 leading-snug group-hover:text-gold transition-colors truncate">
-            {recipe.title}
-          </h2>
+          <div className="min-w-0">
+            <h2 className="font-serif text-base text-stone-800 dark:text-stone-200 leading-snug group-hover:text-gold transition-colors truncate">
+              {recipe.title}
+            </h2>
+            {recipe.tags.length > 0 && (
+              <p className="text-xs text-stone-400 dark:text-stone-500 truncate mt-0.5">
+                {recipe.tags.slice(0, 3).map((t) => `#${t}`).join(' ')}
+              </p>
+            )}
+          </div>
         </div>
 
         {isAdmin ? (
